@@ -2,6 +2,12 @@
 
 Native Android starter for a personal assistant. The app supports foreground speech recognition, Android text-to-speech, text commands regardless of Voice Mode, an in-memory AI conversation, and local Android actions: open launcher apps/Settings, read date and time, web search, save local notes, create an alarm via Clock, start a calendar reminder draft, open the dialer, and draft/share messages for the user to review. It does not continuously listen or send messages/place calls silently.
 
+## Hands-free foreground mode
+
+Enable **Voice Mode ON**. The app requests microphone and notification permissions, starts a foreground microphone service, and shows a persistent “ULTRON is active” notification with Stop. Say **“Ultron”** to receive “Yes Boss, kya kaam hai?”, then speak the command. A command such as “Ultron, open settings” is also accepted. The foreground service remains active while Android allows it and stops when the notification's Stop action or app switch is used.
+
+This is a real foreground wake/listening implementation, not a simulated wake word. It uses Android's SpeechRecognizer, whose availability and network behavior vary by device and OEM. Android background microphone restrictions can suspend recognition when the app is minimized or the device enters restricted states. An always-on, fully offline wake model would require a bundled on-device wake-word model and additional runtime/model licensing work.
+
 ## Requirements
 
 - Android Studio with Android SDK 35 and JDK 17+ (the Gradle Android plugin config is in this project).

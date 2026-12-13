@@ -4,8 +4,12 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import android.provider.AlarmClock
@@ -37,6 +41,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var tts: TextToSpeech
     private var speechRecognizer: SpeechRecognizer? = null
     private var voiceMode = false
+    private lateinit var serviceReceiver: BroadcastReceiver
     private val history = mutableListOf<Pair<String, String>>()
     private val aiClient = AiClient()
     private val prefs by lazy { getSharedPreferences("ultron", MODE_PRIVATE) }
@@ -45,7 +50,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
         buildUi()
+        registerServiceReceiver()
         showMessage("ULTRON online. Text commands work anytime; voice is foreground-only.")
+        if (prefs.getBoolean("voice_mode", false)) {
+            voiceSwitch.isChecked = true
+            startWakeService()
+        }
     }
 
     private fun buildUi() {
@@ -82,7 +92,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 voiceMode = enabled
                 text = if (enabled) "Voice Mode ON" else "Voice Mode OFF"
                 listenButton.isEnabled = enabled
-                if (!enabled) stopListening()
+                if (!enabled) {
+                    stopListening()
+                    stopWakeService()
+                } else {
+                    startWakeService()
+                }
                 setStatus(if (enabled) "VOICE READY — tap microphone to listen" else "TEXT AND VOICE CONTROLS READY")
             }
         }
@@ -169,6 +184,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun startListening() {
+        stopWakeService()
         if (!voiceMode) {
             setStatus("Turn Voice Mode ON before listening")
             return
@@ -360,6 +376,53 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         transcript.append("$message\n\n")
     }
 
+    private fun registerServiceReceiver() {
+        serviceReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    WakeAssistantService.ACTION_STATE ->
+                        intent.getStringExtra(WakeAssistantService.EXTRA_STATE)?.let(::setStatus)
+                    WakeAssistantService.ACTION_TRANSCRIPT ->
+                        intent.getStringExtra(WakeAssistantService.EXTRA_TRANSCRIPT)?.let(::showMessage)
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(WakeAssistantService.ACTION_STATE)
+            addAction(WakeAssistantService.ACTION_TRANSCRIPT)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(serviceReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(serviceReceiver, filter)
+        }
+    }
+
+    private fun startWakeService() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            explainAndRequestMicrophone()
+            voiceSwitch.isChecked = false
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+        }
+        val intent = Intent(this, WakeAssistantService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
+        setStatus("VOICE ASSISTANT STARTING")
+    }
+
+    private fun stopWakeService() {
+        stopService(Intent(this, WakeAssistantService::class.java))
+        prefs.edit().putBoolean("voice_mode", false).apply()
+    }
+
     private fun setStatus(message: String) {
         if (::status.isInitialized) status.text = message.uppercase(Locale.ROOT)
     }
@@ -423,15 +486,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, results)
         if (requestCode == REQUEST_AUDIO) {
-            if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) startListening()
+            if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) startWakeService()
             else {
                 prefs.edit().putBoolean("asked_audio", true).apply()
+                voiceSwitch.isChecked = false
                 setStatus("Microphone permission denied — enable it in Android App Settings")
                 if (!shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
                     Toast.makeText(this, "Microphone access is required for voice input. Enable it in App info > Permissions.", Toast.LENGTH_LONG).show()
                 } else {
                     Toast.makeText(this, "Microphone access is only used when you tap Start Listening.", Toast.LENGTH_LONG).show()
                 }
+            }
+        }
+        if (requestCode == REQUEST_NOTIFICATIONS) {
+            if (results.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
+                setStatus("Voice works, but background notification permission was denied")
             }
         }
     }
@@ -470,6 +539,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         stopListening()
         if (::tts.isInitialized) tts.shutdown()
+        if (::serviceReceiver.isInitialized) unregisterReceiver(serviceReceiver)
         super.onDestroy()
     }
 
@@ -486,6 +556,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     companion object {
         private const val REQUEST_AUDIO = 10
+        private const val REQUEST_NOTIFICATIONS = 11
     }
 
     private var lastFailedAiQuery: String? = null
