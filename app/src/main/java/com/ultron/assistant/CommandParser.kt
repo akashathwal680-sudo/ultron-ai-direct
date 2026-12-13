@@ -4,6 +4,13 @@ import java.util.Locale
 
 sealed interface AssistantCommand {
     data object WakeWord : AssistantCommand
+    data object ReadNotifications : AssistantCommand
+    data class PlayMedia(val query: String) : AssistantCommand
+    data object PauseMedia : AssistantCommand
+    data object ResumeMedia : AssistantCommand
+    data object StopAssistant : AssistantCommand
+    data object BatteryStatus : AssistantCommand
+    data object OpenCamera : AssistantCommand
     data class OpenApp(val name: String) : AssistantCommand
     data object OpenSettings : AssistantCommand
     data object ReadDateTime : AssistantCommand
@@ -37,6 +44,34 @@ object CommandParser {
         if (hasWakeWord && text.trimEnd('.', '!', '?', ',').isBlank()) return AssistantCommand.WakeWord
         if (text.isBlank()) return AssistantCommand.Unsupported
         val normalized = text.lowercase(Locale.ROOT)
+
+        if (normalized in setOf("stop", "ultron stop", "assistant stop", "band karo", "ruk jao")) {
+            return AssistantCommand.StopAssistant
+        }
+        if (normalized.contains("notification") ||
+            normalized.contains("new message") ||
+            normalized.contains("क्या कोई message") ||
+            normalized.contains("kya koi message") ||
+            normalized.contains("mere paas") ||
+            normalized.contains("aaj kya msg aya") ||
+            normalized.contains("latest message")) {
+            return AssistantCommand.ReadNotifications
+        }
+        if (normalized.matches(Regex("""(?:battery|battery status|battery kitni|charge kitni)"""))) {
+            return AssistantCommand.BatteryStatus
+        }
+        if (normalized in setOf("open camera", "camera kholo", "take photo", "photo lo")) {
+            return AssistantCommand.OpenCamera
+        }
+        if (normalized.matches(Regex("""(?:pause|stop music|stop the music|music pause|gana band karo)"""))) {
+            return AssistantCommand.PauseMedia
+        }
+        if (normalized.matches(Regex("""(?:resume|play music|music resume|gana chalu karo|gana chalao)"""))) {
+            return AssistantCommand.ResumeMedia
+        }
+        val playQuery = Regex("""(?:play|bajao|chalao)\s+(.+?)(?:\s+(?:on|pe)\s+(?:spotify|youtube music|music))?$""", RegexOption.IGNORE_CASE)
+            .matchEntire(text)?.groupValues?.get(1)?.trim()
+        if (playQuery != null) return AssistantCommand.PlayMedia(playQuery)
 
         if (normalized in setOf("open settings", "settings", "phone settings", "open phone settings")) {
             return AssistantCommand.OpenSettings

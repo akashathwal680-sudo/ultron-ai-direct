@@ -4,6 +4,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CommandParserTest {
+    @Test fun parsesOfflinePhoneAndMediaCommands() {
+        assertEquals(AssistantCommand.ReadNotifications, CommandParser.parse("aaj kya msg aya"))
+        assertEquals(AssistantCommand.BatteryStatus, CommandParser.parse("battery kitni"))
+        assertEquals(AssistantCommand.PlayMedia("gana"), CommandParser.parse("play gana"))
+        assertEquals(AssistantCommand.PauseMedia, CommandParser.parse("gana band karo"))
+        assertEquals(AssistantCommand.StopAssistant, CommandParser.parse("ruk jao"))
+    }
+
     @Test fun recognizesWakeWordAlone() {
         assertEquals(AssistantCommand.WakeWord, CommandParser.parse("Ultron."))
     }

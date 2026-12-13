@@ -187,6 +187,7 @@ class WakeAssistantService : Service(), TextToSpeech.OnInitListener {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                     putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900)
                 }
                 recognizer.startListening(intent)
@@ -225,6 +226,19 @@ class WakeAssistantService : Service(), TextToSpeech.OnInitListener {
         broadcastState("Processing command")
         when (val command = CommandParser.parse(text)) {
             is AssistantCommand.WakeWord -> speak("Yes Boss, kya kaam hai?")
+            AssistantCommand.StopAssistant -> {
+                complete("Theek hai, Boss. ULTRON listening band kar raha hoon.")
+                handler.postDelayed({ stopSelf() }, 1800)
+            }
+            AssistantCommand.ReadNotifications -> readNotifications()
+            is AssistantCommand.PlayMedia -> playMedia(command.query)
+            AssistantCommand.PauseMedia -> sendMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE)
+            AssistantCommand.ResumeMedia -> sendMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
+            AssistantCommand.BatteryStatus -> readBattery()
+            AssistantCommand.OpenCamera -> launch(
+                Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE),
+                "Opening Camera"
+            )
             is AssistantCommand.OpenApp -> openApp(command.name)
             AssistantCommand.OpenSettings -> launch(Intent(android.provider.Settings.ACTION_SETTINGS), "Opening Android Settings")
             AssistantCommand.ReadDateTime -> {
@@ -292,6 +306,71 @@ class WakeAssistantService : Service(), TextToSpeech.OnInitListener {
             )
             AssistantCommand.Unsupported -> askAi(text)
         }
+    }
+
+    private fun readNotifications() {
+        val latest = UltronNotificationService.latest(this)
+        if (latest.isBlank()) {
+            complete("Boss, notification access enabled nahi hai ya koi nayi notification available nahi hai.")
+        } else {
+            complete("Latest notifications: $latest")
+        }
+    }
+
+    private fun playMedia(query: String) {
+        val searchPackages = listOf(
+            "com.google.android.apps.youtube.music",
+            "com.spotify.music"
+        )
+        val packageName = searchPackages.firstOrNull {
+            try {
+                packageManager.getApplicationInfo(it, 0)
+                true
+            } catch (_: PackageManager.NameNotFoundException) {
+                false
+            }
+        }
+        if (packageName != null) {
+            val intent = Intent("android.media.action.MEDIA_PLAY_FROM_SEARCH").apply {
+                setPackage(packageName)
+                putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+                putExtra(android.provider.MediaStore.EXTRA_MEDIA_TITLE, query)
+                putExtra(android.provider.MediaStore.EXTRA_MEDIA_PLAYLIST, query)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+                startActivity(intent)
+                complete("$query ko media app mein play karne ki request di, Boss.")
+                return
+            } catch (_: Exception) {
+            }
+        }
+        launch(
+            Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
+                "https://www.youtube.com/results?search_query=${android.net.Uri.encode(query)}"
+            )),
+            "Opening music search for $query"
+        )
+    }
+
+    private fun sendMediaKey(keyCode: Int) {
+        val intent = Intent(Intent.ACTION_MEDIA_BUTTON).apply {
+            putExtra(
+                Intent.EXTRA_KEY_EVENT,
+                android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, keyCode)
+            )
+        }
+        sendOrderedBroadcast(intent, null)
+        complete("Media playback command bhej di, Boss.")
+    }
+
+    private fun readBattery() {
+        val manager = getSystemService(android.content.Context.BATTERY_SERVICE) as android.os.BatteryManager
+        val level = manager.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val status = manager.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_STATUS)
+        val charging = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == android.os.BatteryManager.BATTERY_STATUS_FULL
+        complete("Battery $level percent hai${if (charging) " aur charging chal rahi hai" else ""}, Boss.")
     }
 
     private fun openApp(name: String) {

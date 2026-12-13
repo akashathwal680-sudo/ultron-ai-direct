@@ -454,6 +454,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         layout.addView(endpoint)
         layout.addView(clientToken)
         layout.addView(Button(this).apply {
+            text = "Notification access / Messages"
+            setOnClickListener {
+                startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+            }
+        })
+        layout.addView(Button(this).apply {
             text = "Clear chat and saved notes"
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
