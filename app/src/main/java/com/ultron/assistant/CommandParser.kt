@@ -32,7 +32,7 @@ object CommandParser {
         var text = input.trim()
         val hasWakeWord = text.startsWith("ultron", ignoreCase = true)
         if (hasWakeWord) {
-            text = text.drop("ultron".length).trim().trimStart(',', ':')
+            text = text.drop("ultron".length).trim().trimStart(',', ':').trim()
         }
         if (hasWakeWord && text.trimEnd('.', '!', '?', ',').isBlank()) return AssistantCommand.WakeWord
         if (text.isBlank()) return AssistantCommand.Unsupported
