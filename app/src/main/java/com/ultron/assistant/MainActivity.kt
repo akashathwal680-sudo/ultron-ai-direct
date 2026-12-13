@@ -433,29 +433,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     Toast.makeText(this, "Microphone access is only used when you tap Start Listening.", Toast.LENGTH_LONG).show()
                 }
             }
-
-            private fun explainAndRequestMicrophone() {
-                val previouslyAsked = prefs.getBoolean("asked_audio", false)
-                if (previouslyAsked && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
-                    AlertDialog.Builder(this)
-                        .setMessage("Microphone permission is disabled. Enable it in Android App info > Permissions to use voice input.")
-                        .setPositiveButton("Open App Settings") { _, _ ->
-                            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-                        }
-                        .setNegativeButton("Cancel", null)
-                        .show()
-                    return
-                }
-                AlertDialog.Builder(this)
-                    .setMessage("ULTRON uses the microphone only after you tap Start Listening, to turn your speech into a command. It does not listen in the background.")
-                    .setPositiveButton("Continue") { _, _ ->
-                        prefs.edit().putBoolean("asked_audio", true).apply()
-                        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO)
-                    }
-                    .setNegativeButton("Cancel", null)
-                    .show()
-            }
         }
+    }
+
+    private fun explainAndRequestMicrophone() {
+        val previouslyAsked = prefs.getBoolean("asked_audio", false)
+        if (previouslyAsked && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
+            AlertDialog.Builder(this)
+                .setMessage("Microphone permission is disabled. Enable it in Android App info > Permissions to use voice input.")
+                .setPositiveButton("Open App Settings") { _, _ ->
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setMessage("ULTRON uses the microphone only after you tap Start Listening, to turn your speech into a command. It does not listen in the background.")
+            .setPositiveButton("Continue") { _, _ ->
+                prefs.edit().putBoolean("asked_audio", true).apply()
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     override fun onInit(statusCode: Int) {
